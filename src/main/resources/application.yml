@@ -25,6 +25,11 @@ management:
       show-details: never
 # Для обработки текста нужны настройки Groq; /health работает без ключа.
 app:
+  word:
+    timeout: ${WORD_TIMEOUT:10s}
+    max-concurrent: ${WORD_MAX_CONCURRENT:2}
+    worker-heap-mb: ${WORD_WORKER_HEAP_MB:256}
+    temp-directory: ${WORD_TEMP_DIRECTORY:${java.io.tmpdir}}
   pdf:
     max-pages: ${PDF_MAX_PAGES:50}
     timeout: ${PDF_TIMEOUT:10s}

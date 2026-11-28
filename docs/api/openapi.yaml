@@ -8,7 +8,7 @@ info:
     POST /api/v1/text/process реализован в задаче #8;
     поддержка всех пяти режимов добавлена в задаче #18.
     Примеры результатов иллюстративные; формулировки LLM могут отличаться.
-    Поддерживаются TXT и PDF с текстовым слоем. DOCX и OCR не поддерживаются.
+    Поддерживаются TXT, PDF с текстовым слоем, DOC и DOCX. OCR не поддерживается.
 servers:
   - url: http://localhost:8080
     description: Локальный сервер
@@ -187,14 +187,18 @@ paths:
   /api/v1/materials/process:
     post:
       operationId: uploadMaterial
-      summary: Загрузка и обработка файла (TXT или PDF)
+      summary: Загрузка и обработка файла (TXT, PDF, DOC или DOCX)
       description: |
-        Принимает один файл с расширением .txt или .pdf (без учёта регистра) в поле file
+        Принимает один файл с расширением .txt, .pdf, .doc или .docx (без учёта регистра) в поле file
         и выбранный режим в поле mode. Поддерживаются все пять режимов.
 
         Для TXT: UTF-8 декодируется строго; при ошибке используется Windows-1251.
         Начальный UTF-8 BOM удаляется.
 
+        Для DOC/DOCX извлекается текст через Apache POI в отдельном процессе.
+        Word без текста, с паролем или повреждением возвращает 422; неверный формат — 415.
+        DOCX ограничен 32 МиБ распакованных данных и 1000 ZIP-записей; превышение — 413.
+        WORD_TIMEOUT по умолчанию 10 секунд, WORD_MAX_CONCURRENT — 2.
         Для PDF извлекается текстовый слой через Apache PDFBox 3.0.8.
         PDF без текстового слоя (сканы), зашифрованные или повреждённые файлы отклоняются.
         Текст извлекается с сортировкой по позиции; для сложных макетов (колонки, таблицы)
@@ -205,7 +209,7 @@ paths:
         Извлечённый текст ограничен 10000 Unicode-кодовыми точками.
 
         Расширение и содержимое должны соответствовать друг другу; Content-Type части рекомендуется text/plain для TXT
-        или application/pdf для PDF.
+        или application/pdf для PDF; для Word допустим MIME соответствующего формата или application/octet-stream.
         Неподдерживаемые расширения дают 415. Поле files не поддерживается.
         Формат результата и ошибки LLM совпадают с обработкой JSON-текста.
       x-implementation-status: implemented
@@ -220,7 +224,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: TXT или PDF файл для обработки. Максимум 10 МБ, для PDF — до 50 страниц.
+                  description: TXT, PDF, DOC или DOCX файл для обработки. Максимум 10 МБ, для PDF — до 50 страниц.
                 mode:
                   $ref: '#/components/schemas/ProcessingMode'
             encoding:
@@ -299,7 +303,7 @@ paths:
                     detail: "PDF содержит слишком много страниц. Максимум: 50 страниц."
                     instance: /api/v1/materials/process
         '415':
-          description: Неподдерживаемый формат или несоответствие содержимого расширению TXT/PDF
+          description: Неподдерживаемый формат или несоответствие содержимого расширению TXT/PDF/DOC/DOCX
           content:
             application/problem+json:
               schema:
@@ -311,10 +315,10 @@ paths:
                     type: about:blank
                     title: Unsupported Media Type
                     status: 415
-                    detail: Принят неподдерживаемый формат файла. Ожидаются TXT или PDF.
+                    detail: Принят неподдерживаемый формат файла. Ожидался TXT, PDF, DOC или DOCX.
                     instance: /api/v1/materials/process
         '422':
-          description: "Ошибка обработки PDF: нет текстового слоя, защищён паролем или повреждён"
+          description: "Ошибка обработки PDF/Word: нет извлекаемого текста, защищён паролем или повреждён"
           content:
             application/problem+json:
               schema:
@@ -373,7 +377,7 @@ paths:
                     detail: Сервис обработки текста временно недоступен. Повторите запрос позже.
                     instance: /api/v1/materials/process
         '503':
-          description: Все процессы разбора PDF заняты или worker не удалось запустить
+          description: Все процессы разбора PDF/Word заняты или worker не удалось запустить
           content:
             application/problem+json:
               schema:
@@ -385,7 +389,7 @@ paths:
                 detail: Сервис разбора PDF занят. Повторите запрос позже.
                 instance: /api/v1/materials/process
         '504':
-          description: Превышен настраиваемый таймаут обработки PDF (по умолчанию 10 секунд)
+          description: Превышен настраиваемый таймаут обработки PDF/Word (по умолчанию 10 секунд)
           content:
             application/problem+json:
               schema:
@@ -424,9 +428,10 @@ paths:
   /api/v1/jobs/materials:
     post:
       operationId: createMaterialJob
-      summary: Создать фоновое задание для длинного TXT или PDF
+      summary: Создать фоновое задание для длинного TXT, PDF, DOC или DOCX
       description: |
-        Один файл до 10 МиБ. PDF с текстовым слоем, до 50 страниц по умолчанию.
+        Один TXT, PDF, DOC или DOCX до 10 МиБ. PDF с текстовым слоем, до 50 страниц по умолчанию.
+        Ограничения разбора Word совпадают с синхронной загрузкой; лимит текста здесь 24000 символов.
         Извлечение и проверка лимитов выполняются до 202, после приёма LLM работает в очереди.
         До 24000 символов, 10000 токенов и 6 частей; без OCR и обхода пароля.
         Ошибки извлечения и формата совпадают с /api/v1/materials/process.
@@ -450,13 +455,13 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: Скан, пароль или повреждённый PDF
+          description: Скан, пароль, пустой или повреждённый PDF/Word
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '503': {$ref: '#/components/responses/JobBusy'}
         '504':
-          description: Таймаут извлечения PDF
+          description: Таймаут извлечения PDF/Word
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -515,7 +520,7 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     JobBusy:
-      description: Очередь заполнена или PDF worker занят/недоступен
+      description: Очередь заполнена или PDF/Word worker занят/недоступен
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}

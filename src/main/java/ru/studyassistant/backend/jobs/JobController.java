@@ -42,7 +42,8 @@ public class JobController {
     public ResponseEntity<JobView> file(@RequestParam("file") List<MultipartFile> files,
                                        @RequestParam("mode") ProcessingMode mode) {
         if (files.size() != 1 || files.getFirst().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Передайте ровно один непустой TXT или PDF.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Передайте ровно один непустой TXT, PDF, DOC или DOCX.");
         }
         return accepted(jobs.submit(materials.extract(files.getFirst(), 24000), mode));
     }

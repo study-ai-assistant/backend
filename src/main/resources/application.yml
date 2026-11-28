@@ -25,8 +25,28 @@ management:
       show-details: never
 # Для обработки текста нужны настройки Groq; /health работает без ключа.
 app:
+  pdf:
+    max-pages: ${PDF_MAX_PAGES:50}
+    timeout: ${PDF_TIMEOUT:10s}
+    max-concurrent: ${PDF_MAX_CONCURRENT:2}
+    worker-heap-mb: ${PDF_WORKER_HEAP_MB:128}
+    temp-directory: ${PDF_TEMP_DIRECTORY:${java.io.tmpdir}}
   llm:
     provider: ${LLM_PROVIDER:}
     api-key: ${LLM_API_KEY:}
     base-url: ${LLM_BASE_URL:}
     model: ${LLM_MODEL:}
+  text-splitting:
+    max-characters: 24000
+    max-estimated-tokens: 10000
+    single-request-text-tokens: 4800
+    part-text-tokens: 2000
+    max-parts: 6
+  jobs:
+    retention: ${JOB_RETENTION:1h}
+    capacity: ${JOB_CAPACITY:100}
+  llm-quota:
+    tokens-per-minute: ${LLM_TOKENS_PER_MINUTE:8000}
+    requests-per-minute: ${LLM_REQUESTS_PER_MINUTE:30}
+    tokens-per-day: ${LLM_TOKENS_PER_DAY:200000}
+    requests-per-day: ${LLM_REQUESTS_PER_DAY:1000}

@@ -29,6 +29,15 @@ public class MaterialService {
     }
 
     public ProcessingResult process(MultipartFile file, ProcessingMode mode) {
+<<<<<<< HEAD
+=======
+        String text = extract(file, MAX_TEXT_LENGTH);
+        return new ProcessingResult(mode, llmClient.generate(text, mode));
+    }
+
+    public String extract(MultipartFile file, int maxCharacters) {
+        // 1. Проверка расширения файла
+>>>>>>> origin/main
         String filename = file.getOriginalFilename();
         if (filename == null || !hasAllowedExtension(filename)) {
             throw new ResponseStatusException(
@@ -45,6 +54,7 @@ public class MaterialService {
         }
 
         String text;
+<<<<<<< HEAD
         try (InputStream input = file.getInputStream()) {
             text = textExtractor.extract(input, filename);
         } catch (IOException e) {
@@ -52,6 +62,31 @@ public class MaterialService {
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "Не удалось извлечь текст. Файл может быть поврежден или защищен паролем."
             );
+=======
+        try {
+            byte[] bytes = file.getBytes();
+            boolean pdfContent = new String(bytes, 0, Math.min(bytes.length, 5),
+                    StandardCharsets.US_ASCII).equals("%PDF-");
+            boolean pdfName = filename.toLowerCase(Locale.ROOT).endsWith(".pdf");
+            if (pdfName != pdfContent || (!pdfName && hasBinaryContent(bytes))) {
+                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "Содержимое файла не соответствует формату TXT или PDF.");
+            }
+            if (pdfContent) {
+                text = pdfTextExtractor.extract(bytes, maxCharacters);
+            } else {
+                try (var input = new ByteArrayInputStream(bytes)) {
+                    text = textExtractor.extract(input, filename);
+                }
+                if (text != null && text.codePoints().anyMatch(c -> Character.isISOControl(c)
+                        && c != '\n' && c != '\r' && c != '\t')) {
+                    throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                            "Файл не содержит обычный текст TXT.");
+                }
+            }
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Не удалось прочитать файл.");
+>>>>>>> origin/main
         }
 
         if (text == null || !NON_WHITESPACE.matcher(text).find()) {
@@ -61,15 +96,24 @@ public class MaterialService {
             );
         }
 
+<<<<<<< HEAD
         if (text.codePointCount(0, text.length()) > MAX_TEXT_LENGTH) {
+=======
+        // 5. Проверка длины текста (Unicode символы)
+        if (text.codePointCount(0, text.length()) > maxCharacters) {
+>>>>>>> origin/main
             throw new ResponseStatusException(
                     HttpStatus.PAYLOAD_TOO_LARGE,
-                    "Текст в файле превышает максимальную длину в 10000 символов."
+                    "Текст в файле превышает максимальную длину в " + maxCharacters + " символов."
             );
         }
 
+<<<<<<< HEAD
         String result = llmClient.generate(text, mode);
         return new ProcessingResult(mode, result);
+=======
+        return text;
+>>>>>>> origin/main
     }
 
     private boolean hasAllowedExtension(String filename) {

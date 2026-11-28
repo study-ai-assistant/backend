@@ -19,16 +19,19 @@ public class MaterialService {
     private static final int MAX_TEXT_LENGTH = 10000;
     private static final Pattern NON_WHITESPACE = Pattern.compile("\\S");
     
-    private static final List<String> ALLOWED_EXTENSIONS = List.of(".txt", ".pdf");
+    private static final List<String> ALLOWED_EXTENSIONS = List.of(".txt", ".pdf", ".doc", ".docx");
 
     private final TextExtractor textExtractor;
     private final LlmClient llmClient;
     private final PdfTextExtractor pdfTextExtractor;
+    private final WordTextExtractor wordTextExtractor;
 
-    public MaterialService(TextExtractor textExtractor, LlmClient llmClient, PdfTextExtractor pdfTextExtractor) {
+    public MaterialService(TextExtractor textExtractor, LlmClient llmClient, PdfTextExtractor pdfTextExtractor,
+                           WordTextExtractor wordTextExtractor) {
         this.textExtractor = textExtractor;
         this.llmClient = llmClient;
         this.pdfTextExtractor = pdfTextExtractor;
+        this.wordTextExtractor = wordTextExtractor;
     }
 
     public ProcessingResult process(MultipartFile file, ProcessingMode mode) {
@@ -42,7 +45,7 @@ public class MaterialService {
         if (filename == null || !hasAllowedExtension(filename)) {
             throw new ResponseStatusException(
                     HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                    "Принят неподдерживаемый формат файла. Ожидался TXT или PDF."
+                    "Принят неподдерживаемый формат файла. Ожидался TXT, PDF, DOC или DOCX."
             );
         }
 
@@ -58,23 +61,28 @@ public class MaterialService {
         String text;
         try {
             byte[] bytes = file.getBytes();
-            boolean pdfContent = new String(bytes, 0, Math.min(bytes.length, 5),
-                    StandardCharsets.US_ASCII).equals("%PDF-");
-            boolean pdfName = filename.toLowerCase(Locale.ROOT).endsWith(".pdf");
-            if (pdfName != pdfContent || (!pdfName && hasBinaryContent(bytes))) {
-                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                        "Содержимое файла не соответствует формату TXT или PDF.");
-            }
-            if (pdfContent) {
-                text = pdfTextExtractor.extract(bytes, maxCharacters);
+            String lower = filename.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".docx") || lower.endsWith(".doc")) {
+                text = wordTextExtractor.extract(bytes, maxCharacters, lower.endsWith(".docx") ? "docx" : "doc");
             } else {
-                try (var input = new ByteArrayInputStream(bytes)) {
-                    text = textExtractor.extract(input, filename);
-                }
-                if (text != null && text.codePoints().anyMatch(c -> Character.isISOControl(c)
-                        && c != '\n' && c != '\r' && c != '\t')) {
+                boolean pdfContent = new String(bytes, 0, Math.min(bytes.length, 5),
+                        StandardCharsets.US_ASCII).equals("%PDF-");
+                boolean pdfName = filename.toLowerCase(Locale.ROOT).endsWith(".pdf");
+                if (pdfName != pdfContent || (!pdfName && hasBinaryContent(bytes))) {
                     throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                            "Файл не содержит обычный текст TXT.");
+                            "Содержимое файла не соответствует формату TXT или PDF.");
+                }
+                if (pdfContent) {
+                    text = pdfTextExtractor.extract(bytes, maxCharacters);
+                } else {
+                    try (var input = new ByteArrayInputStream(bytes)) {
+                        text = textExtractor.extract(input, filename);
+                    }
+                    if (text != null && text.codePoints().anyMatch(c -> Character.isISOControl(c)
+                            && c != '\n' && c != '\r' && c != '\t')) {
+                        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                                "Файл не содержит обычный текст TXT.");
+                    }
                 }
             }
         } catch (IOException exception) {

@@ -21,7 +21,8 @@ class MaterialServiceTest {
 
     private final TextExtractor textExtractor = mock(TextExtractor.class);
     private final LlmClient llmClient = mock(LlmClient.class);
-    private final MaterialService service = new MaterialService(textExtractor, llmClient, mock(PdfTextExtractor.class));
+    private final MaterialService service = new MaterialService(textExtractor, llmClient,
+            mock(PdfTextExtractor.class), mock(WordTextExtractor.class));
 
     @Test
     void shouldProcessValidUtf8File() throws Exception {
@@ -81,9 +82,9 @@ class MaterialServiceTest {
     }
 
     @Test
-    void shouldRejectNonTxtFile() {
+    void shouldRejectUnsupportedExtension() {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "document.docx", "application/octet-stream", "fake pdf content".getBytes()
+                "file", "document.dox", "application/octet-stream", "fake pdf content".getBytes()
         );
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {

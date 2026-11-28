@@ -99,7 +99,7 @@ for path in ['/api/v1/materials/process', '/api/v1/jobs/materials']:
             ('empty', [('empty.txt', b'')], 400),
             ('blank', [('blank.txt', b' \n\t')], 400),
             ('two-files', [('one.txt', b'one'), ('two.txt', b'two')], 400),
-            ('unsupported', [('notes.docx', b'PK\x03\x04')], 415),
+            ('unsupported', [('notes.dox', b'PK\x03\x04')], 415),
             ('fake-pdf', [('notes.pdf', b'ordinary text')], 415),
             ('renamed-pdf', [('notes.txt', (ROOT/'src/test/resources/pdf/plain.pdf').read_bytes())], 415),
             ('scan', [('scan.pdf', (ROOT/'src/test/resources/pdf/scan.pdf').read_bytes())], 422),

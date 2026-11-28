@@ -12,11 +12,11 @@
 | POST /api/v1/text/process | JSON с text и mode |
 | POST /api/v1/materials/process | multipart с одним file и mode |
 
-Все пять режимов доступны для JSON, TXT и PDF. TXT поддерживает UTF-8 (с BOM и без)
+Все пять режимов доступны для JSON, TXT, PDF, DOC и DOCX. TXT поддерживает UTF-8 (с BOM и без)
 и Windows-1251; лимит файла 10 МиБ, запроса 30 МиБ, текста 10000 Unicode-кодовых точек.
 Пустые данные / неверный режим — 400, превышение лимита — 413,
 другое расширение — 415, ошибка или таймаут LLM — 502.
-DOCX и OCR не реализованы. Файлы не сохраняются в постоянном хранилище.
+DOC и DOCX поддерживаются, OCR не реализован. Файлы не сохраняются в постоянном хранилище.
 
 ```bash
 curl -i --max-time 90 http://localhost:8080/api/v1/materials/process \
@@ -42,7 +42,7 @@ curl -i --max-time 90 http://localhost:8080/api/v1/materials/process \
 ## Длинные материалы
 
 POST /api/v1/jobs/text принимает JSON text/mode, POST /api/v1/jobs/materials —
-один TXT/PDF в file и mode. До 24000 символов, 10000 токенов и 6 частей.
+один TXT/PDF/DOC/DOCX в file и mode. До 24000 символов, 10000 токенов и 6 частей.
 После 202 опрашивайте Location раз в 3 секунды: GET /api/v1/jobs/{id}.
 Статусы QUEUED/RUNNING/SUCCEEDED/FAILED; completedParts/totalParts показывают
 прогресс, stage=MERGE — объединение. result доступен только при SUCCEEDED,
@@ -53,3 +53,8 @@ POST /api/v1/jobs/text принимает JSON text/mode, POST /api/v1/jobs/mate
 Примеры и поля ошибок: docs/api/README.md и docs/api/openapi.yaml.
 
 Контракт подготовлен для проверки mobile. Одобрение Глеба ещё требуется.
+
+## Word
+
+DOC и DOCX принимаются на обоих файловых маршрутах с полями `file` и `mode`.
+[Примеры, ограничения и настройки](../api/WORD.md).

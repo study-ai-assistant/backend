@@ -57,13 +57,15 @@ public class GroqLlmClient implements LlmClient {
     @Override
     public String generate(String text, ProcessingMode mode) {
         String answer = generateWithPrompt(text, LlmPrompts.forMode(mode), 1600, false);
-        return mode == ProcessingMode.KEY_TERMS ? GroundedTerms.extract(text, answer, false) : LlmOutputFormatter.format(answer);
+        return mode == ProcessingMode.KEY_TERMS
+                ? GroundedTerms.extract(text, answer, false) : LlmOutputFormatter.format(answer);
     }
 
     /** Обрабатывает одну часть материала. */
     public String generateChunk(String text, ProcessingMode mode) {
         String answer = generateWithPrompt(text, LlmPrompts.forChunk(mode), 1600, true);
-        return mode == ProcessingMode.KEY_TERMS ? GroundedTerms.extract(text, answer, true) : LlmOutputFormatter.format(answer);
+        return mode == ProcessingMode.KEY_TERMS
+                ? GroundedTerms.extract(text, answer, true) : LlmOutputFormatter.format(answer);
     }
 
     /** Объединяет ответы по частям в итоговый результат. */

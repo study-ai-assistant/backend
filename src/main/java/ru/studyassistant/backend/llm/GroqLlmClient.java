@@ -56,17 +56,25 @@ public class GroqLlmClient implements LlmClient {
     /** Обрабатывает целый материал в выбранном режиме. */
     @Override
     public String generate(String text, ProcessingMode mode) {
-        return generateWithPrompt(text, LlmPrompts.forMode(mode), 1600, false);
+        String answer = generateWithPrompt(text, LlmPrompts.forMode(mode), 1600, false);
+        return mode == ProcessingMode.KEY_TERMS
+                ? GroundedTerms.extract(text, answer, false) : LlmOutputFormatter.format(answer);
     }
 
     /** Обрабатывает одну часть материала. */
     public String generateChunk(String text, ProcessingMode mode) {
-        return generateWithPrompt(text, LlmPrompts.forChunk(mode), 1600, true);
+        String answer = generateWithPrompt(text, LlmPrompts.forChunk(mode), 1600, true);
+        return mode == ProcessingMode.KEY_TERMS
+                ? GroundedTerms.extract(text, answer, true) : LlmOutputFormatter.format(answer);
     }
 
     /** Объединяет ответы по частям в итоговый результат. */
     public String mergeResults(String results, ProcessingMode mode) {
-        return generateWithPrompt(results, LlmPrompts.forMerge(mode), 2400, true);
+        if (mode == ProcessingMode.KEY_TERMS) {
+            usage.remove();
+            return GroundedTerms.merge(results);
+        }
+        return LlmOutputFormatter.format(generateWithPrompt(results, LlmPrompts.forMerge(mode), 2400, true));
     }
 
     @Override
@@ -91,7 +99,7 @@ public class GroqLlmClient implements LlmClient {
             Completion completion = task.get(60, TimeUnit.SECONDS);
             quota.complete(reservation, completion.usage());
             usage.set(completion.usage());
-            return LlmOutputFormatter.format(completion.text());
+            return completion.text();
         } catch (TimeoutException exception) {
             task.cancel(true);
             throw failure(Reason.TIMEOUT, "deadline_exceeded");

@@ -60,21 +60,15 @@ class GroqLlmClientTests {
     @ParameterizedTest
     @EnumSource(ProcessingMode.class)
     void sendsPromptForEachMode(ProcessingMode mode) throws Exception {
-        respondWith(200, """
-                {
-                  "id": "test",
-                  "choices": [{
-                    "index": 0,
-                    "message": {
-                      "role": "assistant",
-                      "content": "  Результат обработки  "
-                    }
-                  }]
-                }
-                """);
+        String source = mode == ProcessingMode.KEY_TERMS ? "Текст — учебный материал." : "Текст";
+        String answer = mode == ProcessingMode.KEY_TERMS
+                ? "[{\"term\":\"Текст\",\"quote\":\"Текст — учебный материал.\"}]"
+                : "  Результат обработки  ";
+        respondWith(200, mapper.writeValueAsString(java.util.Map.of("choices", java.util.List.of(
+                java.util.Map.of("message", java.util.Map.of("content", answer))))));
 
-        assertThat(client.generate("Текст", mode))
-                .isEqualTo("Результат обработки");
+        assertThat(client.generate(source, mode)).isEqualTo(mode == ProcessingMode.KEY_TERMS
+                ? "Текст — учебный материал." : "Результат обработки");
 
         ReceivedRequest request = received.get();
         assertThat(request.method()).isEqualTo("POST");
@@ -98,7 +92,7 @@ class GroqLlmClientTests {
                 .contains(expectedInstruction, "Отвечай на русском языке")
                 .isEqualTo(LlmPrompts.forMode(mode));
         assertThat(messages.get(1).path("role").asText()).isEqualTo("user");
-        assertThat(messages.get(1).path("content").asText()).isEqualTo("Текст");
+        assertThat(messages.get(1).path("content").asText()).isEqualTo(source);
     }
 
     /** Ошибки провайдера не должны раскрывать его внутренний ответ. */
@@ -241,11 +235,34 @@ class GroqLlmClientTests {
                 {"choices":[{"message":{"content":"Результат"},"finish_reason":"stop"}],
                  "usage":{"prompt_tokens":150,"completion_tokens":70}}
                 """);
-        client.generateChunk("Текст", ProcessingMode.KEY_TERMS);
+        client.generateChunk("Текст", ProcessingMode.SHORT_SUMMARY);
         assertThat(client.lastUsage()).isEqualTo(new LlmClient.Usage(150, 70));
         var body = mapper.readTree(received.get().body());
         assertThat(body.path("max_completion_tokens").asInt()).isEqualTo(1600);
         assertThat(body.path("reasoning_effort").asText()).isEqualTo("low");
+    }
+
+    @Test
+    void mergesGroundedTermsWithoutSecondLlmCallOrDuplicateUsage() throws Exception {
+        String terms = "[{\"term\":\"Квота\",\"quote\":\"Квота — 40 запросов в минуту.\"}]";
+        respondWith(200, mapper.writeValueAsString(java.util.Map.of("choices", java.util.List.of(
+                java.util.Map.of("message", java.util.Map.of("content", terms))),
+                "usage", java.util.Map.of("prompt_tokens", 150, "completion_tokens", 70))));
+        String chunk = client.generateChunk("Квота — 40 запросов в минуту.", ProcessingMode.KEY_TERMS);
+        assertThat(client.lastUsage()).isEqualTo(new LlmClient.Usage(150, 70));
+        server.stop(0);
+        assertThat(client.mergeResults("Часть 1:\n" + chunk, ProcessingMode.KEY_TERMS))
+                .isEqualTo("Квота — 40 запросов в минуту.");
+        assertThat(client.lastUsage()).isNull();
+    }
+
+    @Test
+    void validatesOriginalQuoteBeforeRemovingSourceMarkdown() throws Exception {
+        String source = "Квота — **40** запросов за минуту.";
+        String terms = "[{\"term\":\"Квота\",\"quote\":\"" + source + "\"}]";
+        respondWith(200, mapper.writeValueAsString(java.util.Map.of("choices", java.util.List.of(
+                java.util.Map.of("message", java.util.Map.of("content", terms))))));
+        assertThat(client.generate(source, ProcessingMode.KEY_TERMS)).isEqualTo("Квота — 40 запросов за минуту.");
     }
 
     private void respondWith(int status, String body) {

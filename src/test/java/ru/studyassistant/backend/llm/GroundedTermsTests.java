@@ -7,11 +7,13 @@ import org.junit.jupiter.api.Test;
 class GroundedTermsTests {
     @Test
     void rejectsInventedDefinitionAndAQuoteAboutAnotherSubject() {
-        String source = "Ожидание квоты учитывается отдельно. Лимит — 40 запросов в минуту.";
+        String source = "Ожидание квоты учитывается отдельно. Лимит — 40 запросов в минуту. "
+                + "Клиент получает идентификатор задания и отдельно проверяет статус.";
         String answer = """
                 [{"term":"Квота","quote":"Квота учитывает время ожидания."},
                  {"term":"Квота","quote":"Ожидание квоты учитывается отдельно."},
-                 {"term":"Квота","quote":"Лимит — 40 запросов в минуту."}]
+                 {"term":"Квота","quote":"Лимит — 40 запросов в минуту."},
+                 {"term":"идентификатор задания","quote":"идентификатор задания и отдельно проверяет статус."}]
                 """;
         assertThat(GroundedTerms.extract(source, answer, true)).isEqualTo("[]");
         assertThat(GroundedTerms.extract(source, answer, false)).contains("нет определений");
@@ -38,7 +40,7 @@ class GroundedTermsTests {
 
     @Test
     void toleratesWhitespaceAndCapitalizationButDoesNotAddFacts() {
-        String source = "Очередь\u00a0хранит задания\nв порядке поступления.";
+        String source = "Словарь\nОчередь\u00a0хранит задания\nв порядке поступления.";
         String answer = """
                 [{"term":"Очередь","quote":"Очередь хранит задания в порядке поступления."}]
                 """;

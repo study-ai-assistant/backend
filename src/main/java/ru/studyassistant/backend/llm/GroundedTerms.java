@@ -16,12 +16,12 @@ final class GroundedTerms {
     static String extract(String source, String response, boolean intermediate) {
         try {
             var accepted = new ArrayList<Term>();
-            String material = normalize(source);
+            String material = Normalizer.normalize(source, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
             for (Term term : read(response)) {
                 String name = normalize(term.term());
                 String quote = normalize(term.quote());
                 if (name.isEmpty() || name.length() > 100 || quote.length() > 2000
-                        || !material.contains(quote) || !quote.startsWith(name)
+                        || !isCompleteSentence(material, quote) || !quote.startsWith(name)
                         || quote.length() <= name.length()) {
                     continue;
                 }
@@ -71,6 +71,30 @@ final class GroundedTerms {
             unique.putIfAbsent(normalize(term.term()), term.term() + " — " + definition);
         }
         return unique.isEmpty() ? EMPTY : LlmOutputFormatter.format(String.join("\n", unique.values()));
+    }
+
+    private static boolean isCompleteSentence(String source, String quote) {
+        if (quote.isEmpty()) { return false; }
+        String expression = java.util.Arrays.stream(quote.split(" "))
+                .map(java.util.regex.Pattern::quote).collect(java.util.stream.Collectors.joining("[\\s\\p{Z}]+"));
+        var matches = java.util.regex.Pattern.compile(expression).matcher(source);
+        while (matches.find()) {
+            int before = matches.start() - 1;
+            while (before >= 0 && horizontalSpace(source.charAt(before))) { before--; }
+            int after = matches.end();
+            while (after < source.length() && horizontalSpace(source.charAt(after))) { after++; }
+            boolean begins = before < 0 || ".!?\n\r".indexOf(source.charAt(before)) >= 0;
+            boolean lineEnds = after == source.length() || "\n\r".indexOf(source.charAt(after)) >= 0;
+            boolean sentenceEnds = ".!?".indexOf(quote.charAt(quote.length() - 1)) >= 0
+                    && (matches.end() == source.length() || Character.isWhitespace(source.charAt(matches.end()))
+                    || "\"»”".indexOf(source.charAt(matches.end())) >= 0);
+            if (begins && (lineEnds || sentenceEnds)) { return true; }
+        }
+        return false;
+    }
+
+    private static boolean horizontalSpace(char value) {
+        return value != '\n' && value != '\r' && (Character.isWhitespace(value) || Character.isSpaceChar(value));
     }
 
     private static String normalize(String value) {
